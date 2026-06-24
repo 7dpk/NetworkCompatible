@@ -106,7 +106,11 @@ public class NetherNetServerChannel extends AbstractServerChannel {
             if (!child.isActive()) {
                 log.warn("Connection {} timed out during handshake ({}s)", Long.toUnsignedString(connectionId), handshakeTimeoutSeconds);
                 child.close();
-                pc.close();
+                // Idempotent: frees the peer connection only if child.close() did not
+                // already do so (e.g. an unregistered child). Calling pc.close() here
+                // unconditionally double-freed an already-closed connection and crashed
+                // the JVM with a SIGSEGV on aarch64.
+                child.closePeerConnection();
             }
         }, handshakeTimeoutSeconds, TimeUnit.SECONDS);
         observer.setHandshakeTimeout(timeoutTask);

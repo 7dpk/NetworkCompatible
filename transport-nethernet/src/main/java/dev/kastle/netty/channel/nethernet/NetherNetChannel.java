@@ -222,13 +222,36 @@ public abstract class NetherNetChannel extends AbstractChannel {
             unreliableChannel.unregisterObserver();
             unreliableChannel.close();
         }
-        if (peerConnection != null) {
-            peerConnection.close();
-        }
+        closePeerConnection();
 
         Object msg;
         while ((msg = pendingWrites.poll()) != null) {
             ReferenceCountUtil.release(msg);
+        }
+    }
+
+    /**
+     * Closes the underlying {@link RTCPeerConnection} exactly once.
+     *
+     * <p>The native peer connection must only be freed once. Freeing it twice runs the
+     * native {@code PeerConnectionObserver} destructor a second time and deletes an
+     * already-freed JNI global reference, crashing the whole JVM with a SIGSEGV
+     * (consistently reproduced on linux-aarch64). Several teardown paths can race to
+     * close the same connection &mdash; channel {@link #doClose()}, the server
+     * handshake-timeout task, and WebRTC connection-state changes &mdash; so this method
+     * uses the {@code peerConnection} field as the guard and clears it before invoking
+     * the native {@code close()}. The reference swap is done under the monitor while the
+     * native call is made outside it, so a re-entrant or concurrent caller observes
+     * {@code null} and skips, and the native close cannot deadlock against a callback.
+     */
+    protected void closePeerConnection() {
+        RTCPeerConnection pc;
+        synchronized (this) {
+            pc = this.peerConnection;
+            this.peerConnection = null;
+        }
+        if (pc != null) {
+            pc.close();
         }
     }
 
