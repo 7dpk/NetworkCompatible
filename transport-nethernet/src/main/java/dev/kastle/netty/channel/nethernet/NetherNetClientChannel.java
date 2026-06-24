@@ -190,10 +190,7 @@ public class NetherNetClientChannel extends NetherNetChannel {
 
         retryCount++;
 
-        if (peerConnection != null) {
-            peerConnection.close();
-            peerConnection = null;
-        }
+        closePeerConnection();
 
         signaling.removeSignalHandler(this.connectionId);
         this.cycleConnectionId();
